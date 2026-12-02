@@ -73,6 +73,22 @@ jobs:
           version: v0.77.0
           cache: true
 
+      # Trivy resolves dependency versions from a *lock* file. A repository that commits
+      # only package.json (or only requirements.in, Gemfile, …) gives it version ranges it
+      # will not scan, and the report comes back empty with
+      # "Number of language-specific files num=0". Generate one here if yours does not
+      # commit it — for npm:
+      #
+      #   - run: npm install --package-lock-only --ignore-scripts
+      #
+      # `--ignore-scripts` matters: this step must resolve versions, not run the
+      # project's install hooks.
+
+      # juice-shop commits package.json but no lock file, so Trivy would resolve nothing.
+      - name: Generate a lock file for Trivy to read
+        continue-on-error: true
+        run: npm install --package-lock-only --ignore-scripts
+
       - name: Run Trivy
         id: trivy
         continue-on-error: true
