@@ -29,24 +29,79 @@ on:
       devzy_tool:
         description: The tool Devzy expects results from
         required: true
-      devzy_callback_url:
-        description: Where to upload the result
+      devzy_credentials_url:
+        description: Where the job proves its identity and collects its upload token
         required: true
-      devzy_upload_token:
-        description: Single-use token that authenticates the upload
+      devzy_audience:
+        description: The audience this job's OIDC token must be minted for
         required: true
       devzy_pr_number:
         description: Pull request number, when this scan is for one
         required: false
 
 permissions:
-  # Only the checkout needs anything, and only read.
   contents: read
+  # Lets the runner mint a short-lived, GitHub-signed token describing this job, which it
+  # trades with Devzy for its upload token. Nothing secret can be a workflow input: GitHub
+  # prints those in the log, which on a public repository anyone can read.
+  id-token: write
 
 jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
+      # Collect what Devzy owes this job, by proving who we are rather than being told.
+      #
+      # Nothing secret arrives as a workflow input: GitHub prints inputs verbatim in this
+      # log, and on a public repository that log is readable by anyone. Instead the runner
+      # asks GitHub for a short-lived OIDC token describing this job — repository, workflow,
+      # ref, run — and trades it for the credentials. Devzy checks those claims against what
+      # it dispatched before releasing anything.
+      #
+      # Secrets are masked the moment they are parsed, before they can reach a later log
+      # line. Do not add `set -x` to this step.
+      - name: Collect Devzy credentials
+        env:
+          DEVZY_CREDENTIALS_URL: ${{ inputs.devzy_credentials_url }}
+          DEVZY_AUDIENCE: ${{ inputs.devzy_audience }}
+          DEVZY_SCAN_ID: ${{ inputs.devzy_scan_id }}
+          DEVZY_TOOL: ${{ inputs.devzy_tool }}
+        run: |
+          set -euo pipefail
+
+          # ACTIONS_ID_TOKEN_REQUEST_* exist because of `permissions: id-token: write`
+          # below, and the runner masks them already.
+          identity="$(curl -sS --fail \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${DEVZY_AUDIENCE}" \
+            | jq -r '.value')"
+          echo "::add-mask::${identity}"
+
+          response="$(curl -sS --fail -X POST "${DEVZY_CREDENTIALS_URL}" \
+            -H "Authorization: Bearer ${identity}" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -nc --arg s "${DEVZY_SCAN_ID}" --arg t "${DEVZY_TOOL}" \
+                  '{scanId: $s, tool: $t}')")"
+
+          # $GITHUB_ENV is line-based, so a value containing a newline could inject another
+          # variable. None of these ever should; refuse rather than assume.
+          emit() {  # emit <jq-path> <env-name> <mask: yes|no>
+            value="$(printf '%s' "${response}" | jq -r "$1 // empty")"
+            [ -n "${value}" ] || return 0
+            case "${value}" in
+              *$'\n'*) echo "Refusing a multi-line value for $2" >&2; exit 1 ;;
+            esac
+            [ "$3" = "no" ] || echo "::add-mask::${value}"
+            printf '%s=%s\n' "$2" "${value}" >> "$GITHUB_ENV"
+          }
+
+          emit '.uploadToken'       DEVZY_UPLOAD_TOKEN    yes
+          # The callback is configuration, not a secret, and masking it would redact a URL
+          # that is useful in this log when something goes wrong.
+          emit '.callbackUrl'       DEVZY_CALLBACK_URL    no
+          emit '.sonarqube.hostUrl' DEVZY_SONAR_HOST_URL  yes
+          emit '.sonarqube.token'   DEVZY_SONAR_TOKEN     yes
+
       - name: Check out the exact commit Devzy is scanning
         uses: actions/checkout@v4
         with:
@@ -98,16 +153,19 @@ jobs:
           # needs the JSON report at the path below.
           trivy fs --format json --scanners vuln --output trivy-report.json .
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
-          trivy --version | head -1 | sed 's/^/version=/' >> "$GITHUB_OUTPUT" || true
+          # `trivy --version` prints "Version: 0.77.0". Send the number alone, or Devzy
+          # shows "Tool version: Version: 0.77.0".
+          trivy --version | head -1 | sed -E 's/^[Vv]ersion:[[:space:]]*//' \
+            | sed 's/^/version=/' >> "$GITHUB_OUTPUT" || true
 
       - name: Upload the result to Devzy
         # Runs even when Trivy failed: Devzy would rather be told the source is unavailable
         # than wait for a deadline that tells it nothing.
         if: always()
         env:
-          # Kept in the environment so it never appears in a command line or in the log.
-          DEVZY_UPLOAD_TOKEN: ${{ inputs.devzy_upload_token }}
-          DEVZY_CALLBACK_URL: ${{ inputs.devzy_callback_url }}
+          # DEVZY_UPLOAD_TOKEN and DEVZY_CALLBACK_URL are already in the environment from
+          # the credential step, and masked. Redeclaring them here would print the token in
+          # this step's env block, which is exactly the leak this design removes.
           COMMIT_SHA: ${{ inputs.devzy_commit_sha }}
           CHECKOUT_SHA: ${{ steps.checkout.outputs.sha }}
           REPO_FULL_NAME: ${{ github.repository }}
