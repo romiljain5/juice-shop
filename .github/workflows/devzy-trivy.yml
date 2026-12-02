@@ -1,0 +1,143 @@
+# Devzy — import your own Trivy results (#1387)
+#
+# Add this file to .github/workflows/ in each repository you map in Devzy under
+# Integrations → Security scanners, then name it as the workflow for that mapping.
+#
+# Devzy starts this workflow when it scans the repository, and tells it exactly which commit
+# to analyse. Your own Trivy configuration applies: your .trivyignore, your severity filters,
+# your database. Results are report-only — they appear in the Devzy report, review and
+# dashboard, and they cannot change whether a pull request passes.
+#
+# The job needs to reach api.github.com (checkout) and your Devzy instance (upload).
+
+name: Devzy Trivy scan
+
+# The run name carries the Devzy scan id so Devzy can bind this run to the scan it started.
+# Keep it: without it Devzy cannot tell two concurrent runs apart and falls back to the
+# upload token alone.
+run-name: 'Devzy Trivy scan — ${{ inputs.devzy_scan_id }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      devzy_scan_id:
+        description: The Devzy scan this result belongs to
+        required: true
+      devzy_commit_sha:
+        description: The exact commit to analyse
+        required: true
+      devzy_tool:
+        description: The tool Devzy expects results from
+        required: true
+      devzy_callback_url:
+        description: Where to upload the result
+        required: true
+      devzy_upload_token:
+        description: Single-use token that authenticates the upload
+        required: true
+      devzy_pr_number:
+        description: Pull request number, when this scan is for one
+        required: false
+
+permissions:
+  # Only the checkout needs anything, and only read.
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact commit Devzy is scanning
+        uses: actions/checkout@v4
+        with:
+          # The commit, not the branch: the branch may have moved since Devzy started.
+          ref: ${{ inputs.devzy_commit_sha }}
+          persist-credentials: false
+
+      - name: Confirm the checkout is the commit Devzy asked for
+        id: checkout
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "sha=${actual}" >> "$GITHUB_OUTPUT"
+          if [ "${actual}" != "${{ inputs.devzy_commit_sha }}" ]; then
+            echo "Checked out ${actual}, expected ${{ inputs.devzy_commit_sha }}" >&2
+            exit 1
+          fi
+
+      # ubuntu-latest does not ship Trivy. Swap this for however your organisation installs
+      # it — a self-hosted runner with it preinstalled needs no step here at all.
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@v0.3.1
+        with:
+          version: v0.77.0
+          cache: true
+
+      - name: Run Trivy
+        id: trivy
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          # Your own Trivy, your own configuration. Change this step freely — Devzy only
+          # needs the JSON report at the path below.
+          trivy fs --format json --scanners vuln --output trivy-report.json .
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          trivy --version | head -1 | sed 's/^/version=/' >> "$GITHUB_OUTPUT" || true
+
+      - name: Upload the result to Devzy
+        # Runs even when Trivy failed: Devzy would rather be told the source is unavailable
+        # than wait for a deadline that tells it nothing.
+        if: always()
+        env:
+          # Kept in the environment so it never appears in a command line or in the log.
+          DEVZY_UPLOAD_TOKEN: ${{ inputs.devzy_upload_token }}
+          DEVZY_CALLBACK_URL: ${{ inputs.devzy_callback_url }}
+          COMMIT_SHA: ${{ inputs.devzy_commit_sha }}
+          CHECKOUT_SHA: ${{ steps.checkout.outputs.sha }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          if [ -s trivy-report.json ]; then
+            status=complete
+            reason=
+          else
+            status=failed
+            reason="Trivy produced no report; see the job log."
+          fi
+
+          jq -n \
+            --arg tool trivy \
+            --arg toolVersion "${{ steps.trivy.outputs.version }}" \
+            --arg repoFullName "$REPO_FULL_NAME" \
+            --arg commitSha "$COMMIT_SHA" \
+            --arg runnerCheckoutSha "$CHECKOUT_SHA" \
+            --arg status "$status" \
+            --arg statusReason "$reason" \
+            --arg runId "$RUN_ID" \
+            --arg runUrl "$RUN_URL" \
+            --arg workflowRef "$WORKFLOW_REF" \
+            --slurpfile body <(test -s trivy-report.json && cat trivy-report.json || echo null) \
+            '{
+               tool: $tool,
+               toolVersion: (if $toolVersion == "" then null else $toolVersion end),
+               repoFullName: $repoFullName,
+               commitSha: $commitSha,
+               runnerCheckoutSha: $runnerCheckoutSha,
+               coverage: ["sca"],
+               status: $status,
+               statusReason: (if $statusReason == "" then null else $statusReason end),
+               ci: { runId: $runId, runUrl: $runUrl, workflowRef: $workflowRef },
+               payload: (if ($body[0] == null) then null
+                         else { format: "trivy-json", formatVersion: ($body[0].SchemaVersion | tostring), body: $body[0] }
+                         end)
+             }' > devzy-envelope.json
+
+          # --fail so a refusal fails the job and is visible here, not only in Devzy.
+          curl --fail --silent --show-error \
+            -X POST "$DEVZY_CALLBACK_URL" \
+            -H "Authorization: Bearer ${DEVZY_UPLOAD_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data @devzy-envelope.json
