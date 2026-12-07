@@ -1,0 +1,93 @@
+# Juice Box subscription settings.
+# Loaded at start-up; PUT /rest/billing/admin/settings patches the live copy,
+# DELETE /rest/billing/admin/settings re-reads this file.
+
+invoicePrefix: JB
+invoiceDueDays: 7
+gracePeriodDays: 14
+maxQuantity: 20
+maxPauseDays: 90
+prorationRounding: round
+defaultTaxRate: 0.19
+retentionOfferValidityHours: 72
+churnScoreThreshold: 0.6
+
+dunning:
+  - afterDays: 1
+    action: retry
+  - afterDays: 3
+    action: email
+    template: payment-failed
+  - afterDays: 5
+    action: retry
+  - afterDays: 7
+    action: restrict
+  - afterDays: 14
+    action: cancel
+    template: cancelled
+
+plans:
+  - code: juice-box-mini
+    name: Juice Box Mini
+    description: Four seasonal juices for one person.
+    interval: month
+    intervalCount: 1
+    price: 14.99
+    currency: EUR
+    trialDays: 14
+    bottlesPerCycle: 4
+    includedUsage: 0
+    overagePrice: 0
+    isPublic: true
+
+  - code: juice-box-classic
+    name: Juice Box Classic
+    description: Eight bottles, two swaps included every month.
+    interval: month
+    intervalCount: 1
+    price: 24.99
+    currency: EUR
+    trialDays: 14
+    bottlesPerCycle: 8
+    includedUsage: 2
+    overagePrice: 3.5
+    isPublic: true
+
+  - code: juice-box-family
+    name: Juice Box Family
+    description: Sixteen bottles for the whole household.
+    interval: month
+    intervalCount: 1
+    price: 44.99
+    currency: EUR
+    trialDays: 7
+    bottlesPerCycle: 16
+    includedUsage: 4
+    overagePrice: 3
+    isPublic: true
+
+  - code: juice-box-annual
+    name: Juice Box Annual
+    description: Classic box, billed once a year.
+    interval: year
+    intervalCount: 1
+    price: 249
+    currency: EUR
+    trialDays: 0
+    bottlesPerCycle: 8
+    includedUsage: 24
+    overagePrice: 3
+    isPublic: true
+
+  - code: juice-box-staff
+    name: Juice Box Staff
+    description: Internal plan for employees.
+    interval: month
+    intervalCount: 1
+    price: 0
+    currency: EUR
+    trialDays: 0
+    bottlesPerCycle: 8
+    includedUsage: 8
+    overagePrice: 0
+    isPublic: false

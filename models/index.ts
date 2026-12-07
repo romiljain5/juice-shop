@@ -25,6 +25,13 @@ import { SecurityAnswerModelInit } from './securityAnswer'
 import { SecurityQuestionModelInit } from './securityQuestion'
 import { UserModelInit } from './user'
 import { WalletModelInit } from './wallet'
+import { InvoiceModelInit } from './invoice'
+import { InvoiceLineModelInit } from './invoiceLine'
+import { PaymentAttemptModelInit } from './paymentAttempt'
+import { RetentionOfferModelInit } from './retentionOffer'
+import { SubscriptionModelInit } from './subscription'
+import { SubscriptionPlanModelInit } from './subscriptionPlan'
+import { UsageRecordModelInit } from './usageRecord'
 import { Sequelize, Transaction } from 'sequelize'
 
 let sequelize = createSequelize()
@@ -65,6 +72,13 @@ function initModels (seq: Sequelize) {
   SecurityQuestionModelInit(seq)
   UserModelInit(seq)
   WalletModelInit(seq)
+  InvoiceModelInit(seq)
+  InvoiceLineModelInit(seq)
+  PaymentAttemptModelInit(seq)
+  RetentionOfferModelInit(seq)
+  SubscriptionModelInit(seq)
+  SubscriptionPlanModelInit(seq)
+  UsageRecordModelInit(seq)
   relationsInit(seq)
 }
 

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Helvetica, Arial, sans-serif; color: #222;">
+    <h1>Your Juice Box subscription has been cancelled</h1>
+    <p>Hi {{ user.username || user.email }},</p>
+    <p>Your subscription #{{ subscription.id }} ended on {{ new Date().toDateString() }}.</p>
+    <p>Reason on file: {{ reason || 'none given' }}</p>
+    <p>We would love to have you back. Reply to this email and we will sort something out.</p>
+    <p>The Juice Shop team</p>
+  </body>
+</html>

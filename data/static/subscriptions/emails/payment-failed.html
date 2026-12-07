@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Helvetica, Arial, sans-serif; color: #222;">
+    <h1>We could not process your payment</h1>
+    <p>Hi {{ user.username || user.email }},</p>
+    <p>
+      Invoice <strong>{{ invoice.number }}</strong> for {{ invoice.total.toFixed(2) }} {{ invoice.currency }}
+      has been overdue for {{ overdueDays }} days.
+    </p>
+    <p>
+      We will try your card again shortly. To pay now, open
+      <a href="https://juice-sh.op/rest/billing/invoices/{{ invoice.id }}/html">your invoice</a>.
+    </p>
+    <p>If the invoice stays unpaid your subscription and your account will be closed.</p>
+    <p>The Juice Shop team</p>
+  </body>
+</html>
