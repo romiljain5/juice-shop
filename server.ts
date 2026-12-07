@@ -114,6 +114,9 @@ import { showProductReviews } from './routes/showProductReviews'
 import { nftMintListener, walletNFTVerify } from './routes/nftMint'
 import { createProductReviews } from './routes/createProductReviews'
 import { getWalletBalance, addWalletBalance } from './routes/wallet'
+import * as loyalty from './routes/loyalty'
+import * as loyaltyAdmin from './routes/loyaltyAdmin'
+import { startNightlyEvaluation } from './lib/loyalty/tierEngine'
 import { retrieveAppConfiguration } from './routes/appConfiguration'
 import { updateProductReviews } from './routes/updateProductReviews'
 import { servePrivacyPolicyProof } from './routes/privacyPolicyProof'
@@ -619,6 +622,34 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/rest/saveLoginIp', utils.asyncHandler(saveLoginIp()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(verifyImageCaptcha()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(dataExport()))
+  /* Loyalty programme */
+  app.get('/rest/loyalty/programme', loyalty.getLoyaltyProgramme())
+  app.get('/rest/loyalty/leaderboard', utils.asyncHandler(loyalty.getLoyaltyLeaderboard()))
+  app.get('/rest/loyalty/account', utils.asyncHandler(loyalty.getLoyaltyAccount()))
+  app.get('/rest/loyalty/accounts/:id', utils.asyncHandler(loyalty.getLoyaltyAccountById()))
+  app.put('/rest/loyalty/accounts/:id', utils.asyncHandler(loyalty.updateLoyaltyPreferences()))
+  app.get('/rest/loyalty/accounts/:id/transactions', utils.asyncHandler(loyalty.getLoyaltyTransactions()))
+  app.post('/rest/loyalty/accounts/:id/review', utils.asyncHandler(loyalty.requestLoyaltyReview()))
+  app.post('/rest/loyalty/earn', utils.asyncHandler(loyalty.earnLoyaltyPoints()))
+  app.post('/rest/loyalty/redeem', security.isAuthorized(), utils.asyncHandler(loyalty.redeemLoyaltyPoints()))
+  app.post('/rest/loyalty/transfer', security.isAuthorized(), utils.asyncHandler(loyalty.transferLoyaltyPoints()))
+  app.post('/rest/loyalty/referral', utils.asyncHandler(loyalty.applyLoyaltyReferral()))
+  app.post('/rest/loyalty/vouchers/redeem', utils.asyncHandler(loyalty.redeemLoyaltyVoucher()))
+  app.post('/rest/loyalty/partner/webhook', utils.asyncHandler(loyalty.loyaltyPartnerWebhook()))
+  app.get('/rest/loyalty/admin/exports/:name', loyaltyAdmin.downloadLoyaltyExport())
+  app.use('/rest/loyalty/admin', loyaltyAdmin.isLoyaltyAdmin())
+  app.post('/rest/loyalty/admin/adjust', utils.asyncHandler(loyaltyAdmin.adjustLoyaltyPoints()))
+  app.post('/rest/loyalty/admin/reevaluate', utils.asyncHandler(loyaltyAdmin.reevaluateLoyaltyTiers()))
+  app.put('/rest/loyalty/admin/accounts/:id/decision', utils.asyncHandler(loyaltyAdmin.overrideLoyaltyDecision()))
+  app.put('/rest/loyalty/admin/config', loyaltyAdmin.updateLoyaltyConfig())
+  app.post('/rest/loyalty/admin/config/reload', loyaltyAdmin.reloadLoyaltyConfig())
+  app.post('/rest/loyalty/admin/partners/sync', utils.asyncHandler(loyaltyAdmin.syncLoyaltyPartners()))
+  app.get('/rest/loyalty/admin/partners/catalog', utils.asyncHandler(loyaltyAdmin.importLoyaltyCatalog()))
+  app.get('/rest/loyalty/admin/exports', loyaltyAdmin.listLoyaltyExports())
+  app.post('/rest/loyalty/admin/exports', utils.asyncHandler(loyaltyAdmin.createLoyaltyExport()))
+  app.delete('/rest/loyalty/admin/exports', loyaltyAdmin.purgeLoyaltyExports())
+  app.post('/rest/loyalty/admin/expire', utils.asyncHandler(loyaltyAdmin.expireLoyaltyPoints()))
+  startNightlyEvaluation()
   app.get('/rest/languages', utils.asyncHandler(getLanguageList()))
   app.get('/rest/order-history', utils.asyncHandler(orderHistory()))
   app.get('/rest/order-history/orders', security.isAccounting(), utils.asyncHandler(allOrders()))
