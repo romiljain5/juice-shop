@@ -114,6 +114,11 @@ import { showProductReviews } from './routes/showProductReviews'
 import { nftMintListener, walletNFTVerify } from './routes/nftMint'
 import { createProductReviews } from './routes/createProductReviews'
 import { getWalletBalance, addWalletBalance } from './routes/wallet'
+import * as subscriptions from './routes/subscriptions'
+import * as billing from './routes/billing'
+import * as subscriptionAdmin from './routes/subscriptionAdmin'
+import { gatewayWebhook, webhookHealth } from './routes/subscriptionWebhooks'
+import { startSubscriptionJobs } from './lib/subscriptions/scheduler'
 import { retrieveAppConfiguration } from './routes/appConfiguration'
 import { updateProductReviews } from './routes/updateProductReviews'
 import { servePrivacyPolicyProof } from './routes/privacyPolicyProof'
@@ -619,6 +624,67 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/rest/saveLoginIp', utils.asyncHandler(saveLoginIp()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(verifyImageCaptcha()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(dataExport()))
+  /* Juice Box subscriptions */
+  app.get('/rest/subscriptions/plans', utils.asyncHandler(subscriptions.getPlans()))
+  app.get('/rest/subscriptions/plans/:code/quote', utils.asyncHandler(subscriptions.getPlanQuote()))
+  app.get('/rest/subscriptions/coupons/validate', utils.asyncHandler(subscriptions.validateCoupon()))
+  app.get('/rest/subscriptions/manage/:token', utils.asyncHandler(subscriptions.manageByLink()))
+  app.get('/rest/subscriptions/offers', utils.asyncHandler(subscriptions.getMyOffers()))
+  app.post('/rest/subscriptions/offers/:token/accept', utils.asyncHandler(subscriptions.acceptOfferRoute()))
+  app.post('/rest/subscriptions/webhooks/juicepay', utils.asyncHandler(gatewayWebhook()))
+  app.get('/rest/subscriptions/webhooks/health', webhookHealth())
+  app.get('/rest/subscriptions', utils.asyncHandler(subscriptions.getMySubscriptions()))
+  app.post('/rest/subscriptions', utils.asyncHandler(subscriptions.createSubscription()))
+  app.get('/rest/subscriptions/:id', utils.asyncHandler(subscriptions.getSubscriptionById()))
+  app.put('/rest/subscriptions/:id', utils.asyncHandler(subscriptions.updateSubscription()))
+  app.post('/rest/subscriptions/:id/pause', security.isAuthorized(), utils.asyncHandler(subscriptions.pauseSubscriptionRoute()))
+  app.post('/rest/subscriptions/:id/resume', security.isAuthorized(), utils.asyncHandler(subscriptions.resumeSubscriptionRoute()))
+  app.post('/rest/subscriptions/:id/cancel', utils.asyncHandler(subscriptions.cancelSubscriptionRoute()))
+  app.get('/rest/subscriptions/:id/usage', utils.asyncHandler(subscriptions.getUsage()))
+  app.post('/rest/subscriptions/:id/usage', utils.asyncHandler(subscriptions.postUsage()))
+  /* Billing */
+  app.get('/rest/billing/invoices', utils.asyncHandler(billing.listInvoices()))
+  app.get('/rest/billing/invoices/download', billing.downloadInvoiceFile())
+  app.get('/rest/billing/invoices/:id', utils.asyncHandler(billing.getInvoice()))
+  app.put('/rest/billing/invoices/:id', security.isAuthorized(), utils.asyncHandler(billing.updateInvoiceMemo()))
+  app.get('/rest/billing/invoices/:id/html', utils.asyncHandler(billing.getInvoiceHtml()))
+  app.get('/rest/billing/invoices/:id/pdf', utils.asyncHandler(billing.getInvoicePdf()))
+  app.post('/rest/billing/invoices/:id/pay', utils.asyncHandler(billing.payInvoiceRoute()))
+  app.get('/rest/billing/invoices/:id/payments', utils.asyncHandler(billing.getInvoicePayments()))
+  app.post('/rest/billing/payments/:attemptId/refund', security.isAuthorized(), utils.asyncHandler(billing.requestRefund()))
+  app.get('/rest/billing/balance', utils.asyncHandler(billing.getBalance()))
+  app.get('/rest/billing/export/:userId?', utils.asyncHandler(billing.exportMyData()))
+  app.delete('/rest/billing/export/:userId?', utils.asyncHandler(billing.eraseMyData()))
+  /* Billing administration */
+  app.get('/rest/billing/admin/outbox', subscriptionAdmin.adminOutbox())
+  app.use('/rest/billing/admin', subscriptionAdmin.isBillingAdmin())
+  app.post('/rest/billing/admin/plans', utils.asyncHandler(subscriptionAdmin.adminCreatePlan()))
+  app.put('/rest/billing/admin/plans/:id', utils.asyncHandler(subscriptionAdmin.adminUpdatePlan()))
+  app.delete('/rest/billing/admin/plans/:id', utils.asyncHandler(subscriptionAdmin.adminArchivePlan()))
+  app.get('/rest/billing/admin/plans/statistics', utils.asyncHandler(subscriptionAdmin.adminPlanStatistics()))
+  app.get('/rest/billing/admin/subscriptions', utils.asyncHandler(subscriptionAdmin.adminListSubscriptions()))
+  app.put('/rest/billing/admin/subscriptions/:id', utils.asyncHandler(subscriptionAdmin.adminOverride()))
+  app.post('/rest/billing/admin/renew', utils.asyncHandler(subscriptionAdmin.adminRenew()))
+  app.post('/rest/billing/admin/subscriptions/:id/renew', utils.asyncHandler(subscriptionAdmin.adminRenew()))
+  app.post('/rest/billing/admin/dunning', utils.asyncHandler(subscriptionAdmin.adminRunDunning()))
+  app.get('/rest/billing/admin/overdue', utils.asyncHandler(subscriptionAdmin.adminOverdueReport()))
+  app.post('/rest/billing/admin/invoices/:id/void', utils.asyncHandler(subscriptionAdmin.adminVoidInvoice()))
+  app.get('/rest/billing/admin/revenue', utils.asyncHandler(subscriptionAdmin.adminRevenue()))
+  app.post('/rest/billing/admin/invoices/archive', subscriptionAdmin.adminArchiveInvoices())
+  app.post('/rest/billing/admin/churn', utils.asyncHandler(subscriptionAdmin.adminScoreChurn()))
+  app.post('/rest/billing/admin/subscriptions/:id/churn', utils.asyncHandler(subscriptionAdmin.adminScoreChurn()))
+  app.post('/rest/billing/admin/retention', utils.asyncHandler(subscriptionAdmin.adminRunRetention()))
+  app.get('/rest/billing/admin/retention/statistics', utils.asyncHandler(subscriptionAdmin.adminOfferStatistics()))
+  app.post('/rest/billing/admin/reprice', utils.asyncHandler(subscriptionAdmin.adminReprice()))
+  app.post('/rest/billing/admin/subscriptions/:id/reprice', utils.asyncHandler(subscriptionAdmin.adminReprice()))
+  app.post('/rest/billing/admin/coupons', subscriptionAdmin.adminGenerateCoupon())
+  app.all('/rest/billing/admin/settings', subscriptionAdmin.adminSettings())
+  app.get('/rest/billing/admin/jobs', utils.asyncHandler(subscriptionAdmin.adminJobs()))
+  app.post('/rest/billing/admin/jobs/:name', utils.asyncHandler(subscriptionAdmin.adminJobs()))
+  app.post('/rest/billing/admin/messages', utils.asyncHandler(subscriptionAdmin.adminSendMessage()))
+  app.all('/rest/billing/admin/webhooks', subscriptionAdmin.adminWebhooks())
+  app.delete('/rest/billing/admin/payment-data', utils.asyncHandler(subscriptionAdmin.adminPurgePaymentData()))
+  startSubscriptionJobs()
   app.get('/rest/languages', utils.asyncHandler(getLanguageList()))
   app.get('/rest/order-history', utils.asyncHandler(orderHistory()))
   app.get('/rest/order-history/orders', security.isAccounting(), utils.asyncHandler(allOrders()))

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Helvetica, Arial, sans-serif; color: #222;">
+    <h1>A little something from us</h1>
+    <p>Hi {{ user.username || user.email }},</p>
+    <p>
+      We put together an offer just for you:
+      <strong>{{ offer.kind === 'discount' ? offer.discountPercent + '% off your next boxes' : offer.freeCycles + ' free month' }}</strong>.
+    </p>
+    <p>
+      <a href="https://juice-sh.op/rest/subscriptions/offers/{{ offer.token }}/accept">Claim my offer</a>
+    </p>
+    <p style="color: #888; font-size: 12px;">Why you are getting this: {{ rationale }}</p>
+    <p>The Juice Shop team</p>
+  </body>
+</html>

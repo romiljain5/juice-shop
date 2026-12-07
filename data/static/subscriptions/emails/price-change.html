@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Helvetica, Arial, sans-serif; color: #222;">
+    <h1>An update to your Juice Box price</h1>
+    <p>Hi {{ user.username || user.email }},</p>
+    <p>From your next renewal your box will cost {{ newUnitPrice.toFixed(2) }} {{ subscription.currency }}.</p>
+    <p>Nothing else about your subscription changes.</p>
+    <p>The Juice Shop team</p>
+  </body>
+</html>

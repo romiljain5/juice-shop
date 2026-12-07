@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Helvetica, Arial, sans-serif; color: #222;">
+    <h1>Welcome to Juice Box, {{ user.username || user.email }}!</h1>
+    <p>Your <strong>{{ plan.name }}</strong> subscription is set up.</p>
+    <p>
+      You will receive {{ plan.bottlesPerCycle * subscription.quantity }} bottles every
+      {{ plan.interval }} for {{ (plan.price * subscription.quantity).toFixed(2) }} {{ plan.currency }}.
+    </p>
+    <p>
+      You can change or cancel your subscription at any time, no login needed:<br>
+      <a href="https://juice-sh.op/rest/subscriptions/manage/{{ manageToken }}">Manage my subscription</a>
+    </p>
+    <p>Stay juicy,<br>The Juice Shop team</p>
+  </body>
+</html>
