@@ -15,6 +15,9 @@ import { DeliveryModelInit } from './delivery'
 import { FeedbackModelInit } from './feedback'
 import { HintModelInit } from './hint'
 import { ImageCaptchaModelInit } from './imageCaptcha'
+import { LoyaltyAccountModelInit } from './loyaltyAccount'
+import { LoyaltyTransactionModelInit } from './loyaltyTransaction'
+import { LoyaltyVoucherModelInit } from './loyaltyVoucher'
 import { MemoryModelInit } from './memory'
 import { PrivacyRequestModelInit } from './privacyRequests'
 import { ProductModelInit } from './product'
@@ -56,6 +59,9 @@ function initModels (seq: Sequelize) {
   FeedbackModelInit(seq)
   HintModelInit(seq)
   ImageCaptchaModelInit(seq)
+  LoyaltyAccountModelInit(seq)
+  LoyaltyTransactionModelInit(seq)
+  LoyaltyVoucherModelInit(seq)
   MemoryModelInit(seq)
   PrivacyRequestModelInit(seq)
   ProductModelInit(seq)

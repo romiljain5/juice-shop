@@ -9,6 +9,9 @@ import { ComplaintModel } from './complaint'
 import { FeedbackModel } from './feedback'
 import { HintModel } from './hint'
 import { ImageCaptchaModel } from './imageCaptcha'
+import { LoyaltyAccountModel } from './loyaltyAccount'
+import { LoyaltyTransactionModel } from './loyaltyTransaction'
+import { LoyaltyVoucherModel } from './loyaltyVoucher'
 import { MemoryModel } from './memory'
 import { PrivacyRequestModel } from './privacyRequests'
 import { ProductModel } from './product'
@@ -139,6 +142,34 @@ const relationsInit = (_sequelize: Sequelize) => {
     foreignKeyConstraint: true,
     foreignKey: {
       name: 'UserId'
+    }
+  })
+
+  LoyaltyAccountModel.belongsTo(UserModel, {
+    constraints: true,
+    foreignKeyConstraint: true,
+    foreignKey: {
+      name: 'UserId'
+    }
+  })
+  LoyaltyAccountModel.hasMany(LoyaltyTransactionModel, {
+    foreignKey: {
+      name: 'LoyaltyAccountId'
+    }
+  })
+  LoyaltyTransactionModel.belongsTo(LoyaltyAccountModel, {
+    foreignKey: {
+      name: 'LoyaltyAccountId'
+    }
+  })
+  LoyaltyAccountModel.hasMany(LoyaltyVoucherModel, {
+    foreignKey: {
+      name: 'LoyaltyAccountId'
+    }
+  })
+  LoyaltyVoucherModel.belongsTo(LoyaltyAccountModel, {
+    foreignKey: {
+      name: 'LoyaltyAccountId'
     }
   })
 

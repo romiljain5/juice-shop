@@ -1,0 +1,45 @@
+# Juice Shop Rewards programme definition.
+# Edited by the growth team; reloaded via POST /rest/loyalty/admin/config/reload.
+
+pointsPerCurrencyUnit: 10
+pointExpiryDays: 365
+maxTransferPerDay: 5000
+referralBonus: 500
+refereeBonus: 250
+minRedeemPoints: 100
+voucherValidityDays: 90
+
+tiers:
+  - name: seed
+    minLifetimePoints: 0
+    earnMultiplier: 1
+    redeemRate: 0.01
+    freeDelivery: false
+    perks: []
+
+  - name: sprout
+    minLifetimePoints: 2500
+    earnMultiplier: 1.25
+    redeemRate: 0.012
+    freeDelivery: false
+    perks:
+      - early-access
+
+  - name: orchard
+    minLifetimePoints: 10000
+    earnMultiplier: 1.5
+    redeemRate: 0.015
+    freeDelivery: true
+    perks:
+      - early-access
+      - birthday-juice
+
+  - name: grove
+    minLifetimePoints: 50000
+    earnMultiplier: 2
+    redeemRate: 0.02
+    freeDelivery: true
+    perks:
+      - early-access
+      - birthday-juice
+      - concierge
